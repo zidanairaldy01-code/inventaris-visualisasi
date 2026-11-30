@@ -6,7 +6,8 @@ import {
   LayoutDashboard, Building2, Warehouse,
   LogOut, Package, ChevronRight, Wrench, Handshake,
   BarChart3, ChevronDown, ClipboardList, X, Wallet,
-  SlidersHorizontal, History, User, Users, Truck, Inbox, Bell, Newspaper, Globe
+  SlidersHorizontal, History, User, Users, Truck, Inbox, Bell, Newspaper, Globe,
+  GraduationCap, Contact
 } from 'lucide-react';
 import Cookies from 'js-cookie';
 import axios from '@/lib/axios';
@@ -55,6 +56,8 @@ const navigation: NavItem[] = [
   { name: 'Master Gedung',      href: '/dashboard/gedung',           icon: Building2,          group: 'master',     roles: ['super_admin', 'petugas'], dynamicHref: true },
   { name: 'Ruangan Workshop',   href: '/dashboard/ruangan',          icon: Warehouse,          group: 'master',     roles: ['super_admin', 'petugas'], dynamicHref: true },
   { name: 'Kondisi Aset',       href: '/dashboard/kondisi',          icon: SlidersHorizontal,  group: 'master', roles: ['super_admin', 'petugas', 'wakasek'], dynamicHref: true },
+  { name: 'Data Guru',          href: '/dashboard/guru',             icon: GraduationCap,      group: 'master', roles: ['super_admin', 'petugas', 'wakasek'], dynamicHref: true },
+  { name: 'Data Siswa',         href: '/dashboard/siswa',            icon: Contact,            group: 'master', roles: ['super_admin', 'petugas', 'wakasek'], dynamicHref: true },
 
   // Laporan & Pengaturan
   { name: 'Riwayat Aktivitas',  href: '/dashboard/history',          icon: History,            group: 'laporan',    roles: ['super_admin', 'petugas', 'wakasek'], dynamicHref: true },
@@ -104,6 +107,8 @@ function getHrefForRole(href: string, role: string, isDynamic?: boolean): string
     if (href === '/dashboard/gedung') return '/petugas-input/gedung';
     if (href === '/dashboard/ruangan') return '/petugas-input/ruangan';
     if (href === '/dashboard/kondisi') return '/petugas-input/kondisi';
+    if (href === '/dashboard/guru') return '/petugas-input/guru';
+    if (href === '/dashboard/siswa') return '/petugas-input/siswa';
     if (href === '/dashboard/history') return '/petugas-input/history';
     if (href === '/dashboard/laporan') return '/petugas-input/laporan';
     if (href === '/dashboard/notifikasi') return '/petugas-input/notifikasi';
@@ -117,6 +122,8 @@ function getHrefForRole(href: string, role: string, isDynamic?: boolean): string
     if (href === '/dashboard/peminjaman') return '/wakasek/peminjaman';
     if (href === '/dashboard/servis') return '/wakasek/servis';
     if (href === '/dashboard/kondisi') return '/wakasek/kondisi';
+    if (href === '/dashboard/guru') return '/wakasek/guru';
+    if (href === '/dashboard/siswa') return '/wakasek/siswa';
     if (href === '/dashboard/history') return '/wakasek/history';
     if (href === '/dashboard/laporan') return '/wakasek/laporan';
     if (href === '/dashboard/notifikasi') return '/wakasek/notifikasi';

@@ -1,11 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import axios from '@/lib/axios';
 import { showErrorAlert } from '@/utils/errorHandler';
 import { X, RotateCcw, AlertTriangle, Info, CheckCircle2, Loader2, Package, User } from 'lucide-react';
-import { PeminjamanItem } from '@/types/peminjaman';
+import { PeminjamanItem, PeminjamanDetailItem } from '@/types/peminjaman';
 
 interface PengembalianModalProps {
   isOpen: boolean;
@@ -22,11 +22,37 @@ export default function PengembalianModal({
 }: PengembalianModalProps) {
   const [mounted, setMounted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
 
-  const totalKembali = peminjaman?.total_dikembalikan ?? (
-    peminjaman?.pengembalians ? peminjaman.pengembalians.reduce((acc, p) => acc + Number(p.jumlah_kembali), 0) : 0
-  );
-  const sisaPinjam = peminjaman ? Math.max(0, peminjaman.jumlah - totalKembali) : 0;
+  const activeItems: PeminjamanDetailItem[] = useMemo(() => {
+    if (!peminjaman) return [];
+    if (peminjaman.items && peminjaman.items.length > 0) {
+      return peminjaman.items.filter(it => {
+        const kembali = it.total_dikembalikan ?? (it.pengembalians ? it.pengembalians.reduce((acc, p) => acc + Number(p.jumlah_kembali), 0) : 0);
+        return Math.max(0, it.jumlah - kembali) > 0;
+      });
+    }
+    return [];
+  }, [peminjaman]);
+
+  const selectedItem = useMemo(() => {
+    if (activeItems.length === 0) return null;
+    return activeItems.find(it => it.id === selectedItemId) || activeItems[0];
+  }, [activeItems, selectedItemId]);
+
+  const itemTotalKembali = useMemo(() => {
+    if (!selectedItem) {
+      return peminjaman?.total_dikembalikan ?? (
+        peminjaman?.pengembalians ? peminjaman.pengembalians.reduce((acc, p) => acc + Number(p.jumlah_kembali), 0) : 0
+      );
+    }
+    return selectedItem.total_dikembalikan ?? (
+      selectedItem.pengembalians ? selectedItem.pengembalians.reduce((acc, p) => acc + Number(p.jumlah_kembali), 0) : 0
+    );
+  }, [selectedItem, peminjaman]);
+
+  const itemJumlahPinjam = selectedItem ? selectedItem.jumlah : (peminjaman?.jumlah ?? 0);
+  const sisaPinjam = Math.max(0, itemJumlahPinjam - itemTotalKembali);
 
   const [formData, setFormData] = useState({
     jumlah_kembali: 1,
@@ -41,22 +67,44 @@ export default function PengembalianModal({
 
   useEffect(() => {
     if (peminjaman) {
-      setFormData({
+      const firstActive = activeItems[0];
+      setSelectedItemId(firstActive ? firstActive.id : null);
+    }
+  }, [peminjaman, activeItems]);
+
+  useEffect(() => {
+    if (peminjaman) {
+      setFormData(prev => ({
+        ...prev,
         jumlah_kembali: sisaPinjam > 0 ? sisaPinjam : 1,
         tanggal_kembali: new Date().toISOString().split('T')[0],
         kondisi: 'Baik',
         keterangan: '',
-      });
+      }));
     }
-  }, [peminjaman, sisaPinjam]);
+  }, [peminjaman, selectedItem?.id, sisaPinjam]);
 
   if (!isOpen || !mounted || !peminjaman) return null;
 
-  const namaBarang = peminjaman.sarana_prasarana?.nama_barang || peminjaman.aset?.nama_aset || 'Barang';
-  const satuan = peminjaman.sarana_prasarana?.satuan || peminjaman.aset?.satuan || 'Unit';
+  const getItemNama = (it: PeminjamanDetailItem) =>
+    it.sarana_prasarana?.nama_barang || it.inventaris_gudang?.nama_barang || it.aset?.nama_aset || 'Barang';
+  const getItemSatuan = (it: PeminjamanDetailItem) =>
+    it.sarana_prasarana?.satuan || it.inventaris_gudang?.satuan || it.aset?.satuan || 'Unit';
+
+  const namaBarang = selectedItem
+    ? getItemNama(selectedItem)
+    : (peminjaman.sarana_prasarana?.nama_barang || peminjaman.inventaris_gudang?.nama_barang || peminjaman.aset?.nama_aset || 'Barang');
+  const satuan = selectedItem
+    ? getItemSatuan(selectedItem)
+    : (peminjaman.sarana_prasarana?.satuan || peminjaman.inventaris_gudang?.satuan || peminjaman.aset?.satuan || 'Unit');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!selectedItem && activeItems.length === 0) {
+      showErrorAlert('Tidak ada barang yang tersisa untuk dikembalikan.', 'Validasi Pengembalian');
+      return;
+    }
 
     const jumlah = Number(formData.jumlah_kembali);
     if (!jumlah || jumlah < 1) {
@@ -80,6 +128,7 @@ export default function PengembalianModal({
     setSubmitting(true);
     try {
       await axios.post(`/api/peminjamans/${peminjaman.id}/pengembalian`, {
+        peminjaman_item_id: selectedItem?.id,
         jumlah_kembali: jumlah,
         tanggal_kembali: formData.tanggal_kembali,
         kondisi: formData.kondisi,
@@ -100,9 +149,9 @@ export default function PengembalianModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity" onClick={onClose} />
       
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col animate-scaleIn">
+      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto flex flex-col animate-scaleIn">
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-slate-100 bg-linear-to-r from-emerald-50 via-teal-50 to-white">
+        <div className="sticky top-0 z-10 flex items-center justify-between p-5 border-b border-slate-100 bg-linear-to-r from-emerald-50 via-teal-50 to-white">
           <div className="flex items-center space-x-2.5">
             <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs">
               <RotateCcw className="h-4 w-4" />
@@ -121,7 +170,30 @@ export default function PengembalianModal({
         </div>
 
         {/* Info Ringkasan Pinjaman */}
-        <div className="p-5 pb-0">
+        <div className="p-5 pb-0 space-y-3">
+          {activeItems.length > 1 && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Pilih Barang yang Dikembalikan <span className="text-rose-500">*</span>
+              </label>
+              <select
+                value={selectedItem?.id ?? ''}
+                onChange={e => setSelectedItemId(Number(e.target.value))}
+                className="w-full px-3.5 py-2 text-sm border border-indigo-200 rounded-xl bg-indigo-50/40 font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 cursor-pointer"
+              >
+                {activeItems.map(it => {
+                  const k = it.total_dikembalikan ?? (it.pengembalians ? it.pengembalians.reduce((acc, p) => acc + Number(p.jumlah_kembali), 0) : 0);
+                  const s = Math.max(0, it.jumlah - k);
+                  return (
+                    <option key={it.id} value={it.id}>
+                      {getItemNama(it)} — Sisa: {s} {getItemSatuan(it)}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          )}
+
           <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-100 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs text-slate-500 flex items-center">
@@ -144,11 +216,11 @@ export default function PengembalianModal({
             <div className="pt-2 border-t border-slate-200/60 grid grid-cols-3 gap-2 text-center">
               <div className="bg-white p-2 rounded-lg border border-slate-100">
                 <p className="text-[10px] text-slate-400 uppercase font-bold">Total Pinjam</p>
-                <p className="text-sm font-extrabold text-slate-800">{peminjaman.jumlah} <span className="text-[10px] font-normal">{satuan}</span></p>
+                <p className="text-sm font-extrabold text-slate-800">{itemJumlahPinjam} <span className="text-[10px] font-normal">{satuan}</span></p>
               </div>
               <div className="bg-white p-2 rounded-lg border border-slate-100">
                 <p className="text-[10px] text-slate-400 uppercase font-bold">Sudah Kembali</p>
-                <p className="text-sm font-extrabold text-emerald-600">{totalKembali} <span className="text-[10px] font-normal">{satuan}</span></p>
+                <p className="text-sm font-extrabold text-emerald-600">{itemTotalKembali} <span className="text-[10px] font-normal">{satuan}</span></p>
               </div>
               <div className="bg-amber-50/70 p-2 rounded-lg border border-amber-200/60">
                 <p className="text-[10px] text-amber-700 uppercase font-bold">Sisa Pinjaman</p>
@@ -198,7 +270,7 @@ export default function PengembalianModal({
             {Number(formData.jumlah_kembali) === sisaPinjam && sisaPinjam > 0 && (
               <p className="text-[11px] text-emerald-600 mt-1 flex items-center">
                 <CheckCircle2 className="h-3 w-3 mr-1 shrink-0" />
-                Pengembalian penuh: Peminjaman ini akan dinyatakan selesai/lunas dikembalikan.
+                Pengembalian penuh untuk barang ini.
               </p>
             )}
           </div>
@@ -231,20 +303,18 @@ export default function PengembalianModal({
               <option value="Hilang">Hilang (Tidak Kembali Fisik)</option>
             </select>
 
-            {/* Alert Kondisi Hilang */}
             {formData.kondisi === 'Hilang' && (
               <div className="mt-2.5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-800 flex items-start space-x-2 text-xs">
                 <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
                 <div>
                   <p className="font-semibold">Perhatian: Pengurangan Stok Otomatis</p>
                   <p className="text-[11px] text-red-700 mt-0.5">
-                    Barang yang dinyatakan <strong>Hilang</strong> sejumlah {formData.jumlah_kembali} {satuan} akan otomatis <strong>mengurangi stok fisik</strong> di master inventaris sarana prasarana.
+                    Barang yang dinyatakan <strong>Hilang</strong> sejumlah {formData.jumlah_kembali} {satuan} akan otomatis <strong>mengurangi stok fisik</strong> di master inventaris.
                   </p>
                 </div>
               </div>
             )}
 
-            {/* Info Kondisi Rusak */}
             {(formData.kondisi === 'Rusak Ringan' || formData.kondisi === 'Rusak Berat') && (
               <div className="mt-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 flex items-start space-x-2 text-xs">
                 <Info className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
@@ -305,4 +375,3 @@ export default function PengembalianModal({
     document.body
   );
 }
-

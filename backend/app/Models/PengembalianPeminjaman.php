@@ -10,6 +10,7 @@ class PengembalianPeminjaman extends Model
 
     protected $fillable = [
         'peminjaman_id',
+        'peminjaman_item_id',
         'jumlah_kembali',
         'tanggal_kembali',
         'kondisi',
@@ -27,9 +28,13 @@ class PengembalianPeminjaman extends Model
         return $this->belongsTo(Peminjaman::class, 'peminjaman_id');
     }
 
+    public function peminjamanItem()
+    {
+        return $this->belongsTo(PeminjamanItem::class, 'peminjaman_item_id');
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class, 'id_user');
     }
 }
-

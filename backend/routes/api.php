@@ -27,6 +27,8 @@ use App\Http\Controllers\Api\FotoSaranaPrasaranaController;
 use App\Http\Controllers\Api\WorkshopController;
 use App\Http\Controllers\Api\BeritaController;
 use App\Http\Controllers\Api\SiteSettingController;
+use App\Http\Controllers\Api\GuruController;
+use App\Http\Controllers\Api\SiswaController;
 use Illuminate\Support\Facades\Route;
 
 
@@ -112,6 +114,12 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Kelas Management (Admin only - CRUD)
     Route::apiResource('kelas', KelasController::class);
+
+    // Data Master Guru & Siswa
+    Route::get('gurus/search', [GuruController::class, 'search']);
+    Route::apiResource('gurus', GuruController::class);
+    Route::get('siswas/search', [SiswaController::class, 'search']);
+    Route::apiResource('siswas', SiswaController::class);
 
     // Inventaris
     Route::post('inventaris/import', [InventarisController::class, 'importExcel']);

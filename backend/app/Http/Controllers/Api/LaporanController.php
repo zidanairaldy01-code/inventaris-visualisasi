@@ -201,7 +201,7 @@ class LaporanController extends Controller
             'sampai' => 'required|date|after_or_equal:dari',
         ]);
 
-        $items = Peminjaman::with(['aset.ruangan', 'saranaPrasarana'])
+        $items = Peminjaman::with(['aset.ruangan', 'saranaPrasarana', 'inventarisGudang', 'items.saranaPrasarana', 'items.inventarisGudang', 'items.aset.ruangan'])
             ->whereBetween('tanggal_pinjam', [$request->dari, $request->sampai])
             ->orderBy('tanggal_pinjam', 'asc')
             ->get();
@@ -216,20 +216,31 @@ class LaporanController extends Controller
                 'per_status'      => $perStatus,
                 'per_role'        => $perRole,
             ],
-            'data' => $items->map(fn($p) => [
-                'id'                      => $p->id,
-                'nama_peminjam'           => $p->nama_peminjam,
-                'role_peminjam'           => $p->role_peminjam,
-                'nama_aset'               => $p->saranaPrasarana?->nama_barang ?? $p->aset?->nama_aset ?? 'Barang',
-                'kode_aset'               => $p->saranaPrasarana?->kode ?? $p->aset?->kode_aset ?? '-',
-                'ruangan'                 => $p->aset?->ruangan?->nama_ruangan ?? '-',
-                'jumlah'                  => $p->jumlah,
-                'keperluan'               => $p->keperluan,
-                'tanggal_pinjam'          => $p->tanggal_pinjam,
-                'tanggal_kembali_rencana' => $p->tanggal_kembali_rencana,
-                'tanggal_kembali_aktual'  => $p->tanggal_kembali_aktual,
-                'status'                  => $p->status,
-            ]),
+            'data' => $items->map(function ($p) {
+                $itemList = $p->items ?? collect();
+                $namaAset = $itemList->count() > 0
+                    ? $itemList->map(fn($it) => ($it->saranaPrasarana?->nama_barang ?? $it->inventarisGudang?->nama_barang ?? $it->aset?->nama_aset ?? 'Barang') . ' (' . $it->jumlah . ')')->implode(', ')
+                    : ($p->saranaPrasarana?->nama_barang ?? $p->inventarisGudang?->nama_barang ?? $p->aset?->nama_aset ?? 'Barang');
+                $kodeAset = $itemList->count() > 0
+                    ? $itemList->map(fn($it) => $it->saranaPrasarana?->kode ?? $it->inventarisGudang?->kode ?? $it->aset?->kode_aset)->filter()->implode(', ') ?: '-'
+                    : ($p->saranaPrasarana?->kode ?? $p->inventarisGudang?->kode ?? $p->aset?->kode_aset ?? '-');
+                $totalJumlah = $itemList->count() > 0 ? $itemList->sum('jumlah') : ($p->jumlah ?? 1);
+
+                return [
+                    'id'                      => $p->id,
+                    'nama_peminjam'           => $p->nama_peminjam,
+                    'role_peminjam'           => $p->role_peminjam,
+                    'nama_aset'               => $namaAset,
+                    'kode_aset'               => $kodeAset,
+                    'ruangan'                 => $p->aset?->ruangan?->nama_ruangan ?? '-',
+                    'jumlah'                  => $totalJumlah,
+                    'keperluan'               => $p->keperluan,
+                    'tanggal_pinjam'          => $p->tanggal_pinjam,
+                    'tanggal_kembali_rencana' => $p->tanggal_kembali_rencana,
+                    'tanggal_kembali_aktual'  => $p->tanggal_kembali_aktual,
+                    'status'                  => $p->status,
+                ];
+            }),
         ]);
     }
 

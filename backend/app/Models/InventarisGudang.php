@@ -41,6 +41,11 @@ class InventarisGudang extends Model
         return $this->hasMany(DistribusiAset::class, 'inventaris_gudang_id');
     }
 
+    public function peminjamans()
+    {
+        return $this->hasMany(Peminjaman::class, 'inventaris_gudang_id');
+    }
+
     // Auto calculate stok_akhir before saving
     protected static function booted()
     {
